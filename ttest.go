@@ -41,16 +41,48 @@ func TTest(data1, data2 Float64Data, populationMean float64) (t float64, pvalue 
 		// Pool the sums of squared deviations directly, since the sample
 		// variance of a single element is undefined but contributes zero
 		// to the pooled variance.
+		//
+		// Each sum is accumulated in units scaled down by a power of two
+		// near the largest magnitude, so squaring the deviations cannot
+		// overflow for huge data or underflow for tiny data. Scaling by a
+		// power of two is exact, and the scale cancels in the t statistic.
 		df := float64(n1 + n2 - 2)
-		pooledVar := (sumOfSquaredDeviations(data1, mean1) + sumOfSquaredDeviations(data2, mean2)) / df
+		ss1, e1 := scaledSumSquaredDeviations(data1, mean1)
+		ss2, e2 := scaledSumSquaredDeviations(data2, mean2)
+
+		// Add the sums in a common unit, preferring the nonzero sum's unit
+		// when the other sample has zero variance.
+		var pooledSS float64
+		var e int
+		switch {
+		case ss1 == 0 && ss2 == 0:
+			e = e1
+		case ss1 == 0:
+			pooledSS, e = ss2, e2
+		case ss2 == 0:
+			pooledSS, e = ss1, e1
+		default:
+			if e1 > e2 {
+				e = e1
+			} else {
+				e = e2
+			}
+			pooledSS = math.Ldexp(ss1, 2*(e1-e)) + math.Ldexp(ss2, 2*(e2-e))
+		}
+
+		pooledVar := pooledSS / df
 		if pooledVar == 0 {
 			if mean1 == mean2 {
 				return 0, 1.0, nil
 			}
 			return math.NaN(), math.NaN(), ErrBounds
 		}
+
+		// Scale the means by the same 2^e as the sums before subtracting,
+		// so the scale cancels and the difference cannot overflow.
+		delta := math.Ldexp(mean1, -e) - math.Ldexp(mean2, -e)
 		se := math.Sqrt(pooledVar * (1.0/float64(n1) + 1.0/float64(n2)))
-		t = (mean1 - mean2) / se
+		t = delta / se
 		pvalue = 2 * tSf(math.Abs(t), df)
 	} else {
 		// One-sample t-test
@@ -74,13 +106,20 @@ func TTest(data1, data2 Float64Data, populationMean float64) (t float64, pvalue 
 	return t, pvalue, nil
 }
 
-// sumOfSquaredDeviations returns the sum of (x - mean)^2 over the input.
-func sumOfSquaredDeviations(input Float64Data, mean float64) float64 {
-	var ss float64
+// scaledSumSquaredDeviations returns the sum of (x - mean)^2 over the input
+// divided by 4^e, where 2^e is near the largest magnitude in the input.
+// Scaling by a power of two is exact, so the sum is math.Ldexp(ss, 2*e),
+// and the squares of the scaled deviations can neither overflow for huge
+// input nor underflow to zero for tiny input.
+func scaledSumSquaredDeviations(input Float64Data, mean float64) (ss float64, e int) {
+	e = unitExponent(input)
+	m := math.Ldexp(mean, -e)
+
 	for _, v := range input {
-		ss += (v - mean) * (v - mean)
+		d := math.Ldexp(v, -e) - m
+		ss += d * d
 	}
-	return ss
+	return ss, e
 }
 
 // tSf is the survival function for Student's t-distribution.

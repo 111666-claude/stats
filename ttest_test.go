@@ -162,3 +162,51 @@ func TestTTestLargeStatistic(t *testing.T) {
 		t.Errorf("p-value should be extremely small, got %v", p)
 	}
 }
+
+// TestTTestScaleInvariance checks that scaling every value in both samples by
+// the same positive factor leaves the two-sample t statistic and p-value
+// unchanged. Squaring deviations of 1e-200 data underflows to zero, which
+// used to turn a nonzero pooled variance into a false zero-variance case,
+// and squaring 1e200 data used to overflow to Inf.
+func TestTTestScaleInvariance(t *testing.T) {
+	data1 := stats.Float64Data{1, 2}
+	data2 := stats.Float64Data{3, 4}
+
+	tstat, p, err := stats.TTest(data1, data2, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	const wantT = -2.82842712474619
+	const wantP = 0.105572809
+	if math.Abs(tstat-wantT) > 1e-10 {
+		t.Errorf("t statistic = %v, want %v", tstat, wantT)
+	}
+	if math.Abs(p-wantP) > 1e-10 {
+		t.Errorf("p-value = %v, want %v", p, wantP)
+	}
+
+	for _, s := range []float64{1e-200, 1e-300, 1e200, 1e300} {
+		sa := make(stats.Float64Data, len(data1))
+		sb := make(stats.Float64Data, len(data2))
+		for i := range data1 {
+			sa[i] = data1[i] * s
+		}
+		for i := range data2 {
+			sb[i] = data2[i] * s
+		}
+		gotT, gotP, err := stats.TTest(sa, sb, 0)
+		if err != nil {
+			t.Errorf("scale %g: unexpected error: %v", s, err)
+			continue
+		}
+		if math.Abs(gotT-wantT) > 1e-10 {
+			t.Errorf("scale %g: t statistic = %v, want %v", s, gotT, wantT)
+		}
+		if math.Abs(gotP-wantP) > 1e-10 {
+			t.Errorf("scale %g: p-value = %v, want %v", s, gotP, wantP)
+		}
+		if gotP < 0 || gotP > 1 {
+			t.Errorf("scale %g: p-value %v out of [0,1]", s, gotP)
+		}
+	}
+}
