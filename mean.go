@@ -58,17 +58,40 @@ func HarmonicMean(input Float64Data) (float64, error) {
 		return math.NaN(), EmptyInputErr
 	}
 
-	// Get the sum of all the numbers reciprocals and return an
-	// error for values that cannot be included in harmonic mean
-	var p float64
+	// Validate the values in input order, keeping the historical error
+	// semantics: the first negative or zero element encountered wins.
+	m := input[0]
 	for _, n := range input {
 		if n < 0 {
 			return math.NaN(), NegativeErr
 		} else if n == 0 {
 			return math.NaN(), ZeroErr
 		}
-		p += (1 / n)
+		if n < m {
+			m = n
+		}
 	}
 
-	return float64(l) / p, nil
+	// The direct formula l / Σ(1/n) loses the result at extreme scales:
+	// for subnormal inputs such as 1e-320 the reciprocal 1/n overflows
+	// to +Inf (1/1e-320 = 1e320 > MaxFloat64), so the mean becomes 0,
+	// while reciprocals of values near MaxFloat64 round down enough that
+	// the final division overflows to +Inf (e.g. [MaxFloat64,
+	// MaxFloat64]). Scale every reciprocal by the minimum m instead:
+	//
+	//	HM = l / Σ(1/n) = m * l / Σ(m/n)
+	//
+	// Because m is the smallest input, each normalized term m/n lies in
+	// (0, 1] and the term for m itself is exactly 1, so the sum stays
+	// finite and positive without any reciprocal overflow or underflow.
+	var scaledSum float64
+	for _, n := range input {
+		scaledSum += m / n
+	}
+
+	// Scale the final product by a power of two as well, so rounding in
+	// m*(l/scaledSum) can never produce an infinite result either.
+	q := float64(l) / scaledSum
+	mant, exp := math.Frexp(m)
+	return math.Ldexp(mant*q, exp), nil
 }
