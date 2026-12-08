@@ -69,6 +69,58 @@ func SampleVariance(input Float64Data) (svar float64, err error) {
 	return v, nil
 }
 
+// scaledCovariance computes the covariance of two columns in power-of-two
+// scaled coordinates. It returns the scaled covariance together with
+// e = e1+e2, where ei is the unit exponent of column i, so the covariance at
+// the original scale is math.Ldexp(covariance, e).
+//
+// Each column is scaled by 2^-ei, which maps its largest magnitude into
+// [0.5, 1) exactly (multiplying by a power of two only changes the exponent
+// field). Centered cross products therefore stay bounded and cannot overflow
+// or underflow, and opposite-sign products that cancel to zero at the true
+// covariance no longer collapse into +Inf and -Inf whose sum is NaN. The
+// accumulation order and denominators are unchanged from the public
+// functions, so at ordinary scales rescaling recovers the original result
+// bit-for-bit.
+func scaledCovariance(data1, data2 Float64Data, sample int) (covariance float64, e int) {
+	e1 := unitExponent(data1)
+	e2 := unitExponent(data2)
+	e = e1 + e2
+
+	// Scale the means with the same exact power of two as the values, so the
+	// scaled centered differences are the original centered differences
+	// shifted by 2^-ei.
+	m1, _ := Mean(data1)
+	m2, _ := Mean(data2)
+	scaledMean1 := math.Ldexp(m1, -e1)
+	scaledMean2 := math.Ldexp(m2, -e2)
+
+	n := float64(data1.Len())
+
+	if sample == 1 {
+		// Running mean of the centered cross products, the same recurrence
+		// as Covariance; the n/(n-1) correction yields the sample covariance.
+		var ss float64
+		for i := 0; i < data1.Len(); i++ {
+			delta1 := math.Ldexp(data1.Get(i), -e1) - scaledMean1
+			delta2 := math.Ldexp(data2.Get(i), -e2) - scaledMean2
+			product := delta1 * delta2
+			ss += (product - ss) / float64(i+1)
+		}
+		return ss * n / (n - 1), e
+	}
+
+	// Sum the centered cross products for the population covariance.
+	var sum float64
+	for i := 0; i < data1.Len(); i++ {
+		delta1 := math.Ldexp(data1.Get(i), -e1) - scaledMean1
+		delta2 := math.Ldexp(data2.Get(i), -e2) - scaledMean2
+		sum += delta1 * delta2
+	}
+
+	return sum / n, e
+}
+
 // Covariance is a measure of how much two sets of data change. It is the
 // sample covariance, so it returns ErrTooFew for a single pair.
 func Covariance(data1, data2 Float64Data) (float64, error) {
@@ -88,18 +140,8 @@ func Covariance(data1, data2 Float64Data) (float64, error) {
 		return math.NaN(), ErrTooFew
 	}
 
-	m1, _ := Mean(data1)
-	m2, _ := Mean(data2)
-
-	// Calculate sum of squares
-	var ss float64
-	for i := 0; i < l1; i++ {
-		delta1 := (data1.Get(i) - m1)
-		delta2 := (data2.Get(i) - m2)
-		ss += (delta1*delta2 - ss) / float64(i+1)
-	}
-
-	return ss * float64(l1) / float64(l1-1), nil
+	covariance, e := scaledCovariance(data1, data2, 1)
+	return math.Ldexp(covariance, e), nil
 }
 
 // CovariancePopulation computes covariance for entire population between two variables.
@@ -116,15 +158,6 @@ func CovariancePopulation(data1, data2 Float64Data) (float64, error) {
 		return math.NaN(), SizeErr
 	}
 
-	m1, _ := Mean(data1)
-	m2, _ := Mean(data2)
-
-	var s float64
-	for i := 0; i < l1; i++ {
-		delta1 := (data1.Get(i) - m1)
-		delta2 := (data2.Get(i) - m2)
-		s += delta1 * delta2
-	}
-
-	return s / float64(l1), nil
+	covariance, e := scaledCovariance(data1, data2, 0)
+	return math.Ldexp(covariance, e), nil
 }
