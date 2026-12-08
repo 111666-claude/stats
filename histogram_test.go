@@ -79,6 +79,35 @@ func TestHistogramRangeOverflow(t *testing.T) {
 	}
 }
 
+func TestHistogramInfInput(t *testing.T) {
+	for _, in := range []stats.Float64Data{
+		{math.Inf(-1), 1, 2},
+		{1, 2, math.Inf(1)},
+		{math.Inf(-1), math.Inf(1)},
+	} {
+		counts, edges, err := stats.Histogram(in, 3)
+		if err != stats.ErrInfValue {
+			t.Errorf("Histogram(%v, 3) error => %v, want ErrInfValue", in, err)
+		}
+		if counts != nil || edges != nil {
+			t.Errorf("Histogram(%v, 3) => counts %v, edges %v; want nil, nil", in, counts, edges)
+		}
+	}
+}
+
+func TestHistogramCollapsedEdges(t *testing.T) {
+	// The range [0, smallest positive float64] cannot be divided
+	// into four strictly increasing representable edges
+	in := stats.Float64Data{0, math.SmallestNonzeroFloat64}
+	counts, edges, err := stats.Histogram(in, 4)
+	if err == nil {
+		t.Errorf("Histogram(%v, 4) => counts %v, edges %v; want an error", in, counts, edges)
+	}
+	if counts != nil || edges != nil {
+		t.Errorf("Histogram(%v, 4) => counts %v, edges %v; want nil, nil", in, counts, edges)
+	}
+}
+
 func TestHistogramEmptyInput(t *testing.T) {
 	_, _, err := stats.Histogram([]float64{}, 3)
 	if err != stats.ErrEmptyInput {
