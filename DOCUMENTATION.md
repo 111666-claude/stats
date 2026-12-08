@@ -422,7 +422,7 @@ CovariancePopulation computes covariance for entire population between two varia
 
 
 
-## <a name="CumulativeMax">func</a> [CumulativeMax](/cumulative.go?s=587:643#L28)
+## <a name="CumulativeMax">func</a> [CumulativeMax](/cumulative.go?s=5957:5989#L186)
 ``` go
 func CumulativeMax(input Float64Data) ([]float64, error)
 ```
@@ -432,7 +432,7 @@ onward is NaN.
 
 
 
-## <a name="CumulativeMin">func</a> [CumulativeMin](/cumulative.go?s=1080:1136#L50)
+## <a name="CumulativeMin">func</a> [CumulativeMin](/cumulative.go?s=6450:6482#L208)
 ``` go
 func CumulativeMin(input Float64Data) ([]float64, error)
 ```
@@ -442,11 +442,32 @@ onward is NaN.
 
 
 
-## <a name="CumulativeProduct">func</a> [CumulativeProduct](/cumulative.go?s=104:164#L6)
+## <a name="CumulativeProduct">func</a> [CumulativeProduct](/cumulative.go?s=3818:3854#L100)
 ``` go
 func CumulativeProduct(input Float64Data) ([]float64, error)
 ```
-CumulativeProduct calculates the cumulative product of the input slice
+CumulativeProduct calculates the cumulative product of the input slice.
+
+The magnitude of the product is tracked as a mantissa and a power-of-two
+exponent, so an intermediate product outside the float64 range does not
+destroy its scale. A later factor that brings the true product back into
+range yields the correct finite value instead of leaving the rest of the
+result Inf or zero.
+
+Explicit non-finite values keep their usual IEEE 754 behaviour: a NaN
+absorbs every later value, an infinite factor makes the product infinite
+from then on (flipping sign with negative factors, NaN once it meets
+zero), and a zero factor makes the product zero, with the sign of the
+accumulated product, until an infinite or NaN factor appears. A product
+that overflowed because of its magnitude is not such an infinity: a
+factor that brings it back into range recovers a finite value, and a zero
+factor makes it zero.
+
+Each output is the true product rounded once to float64. Whenever the
+ordinary left-to-right float64 product stays in the normal range, the
+results are bit for bit the same. A true product below the normal range
+is rounded once to the nearest subnormal instead of being rounded at
+every intermediate step.
 
 
 
@@ -1624,7 +1645,7 @@ CovariancePopulation computes covariance for entire population between two varia
 
 
 
-### <a name="Float64Data.CumulativeMax">func</a> (Float64Data) [CumulativeMax](/cumulative.go?s=1641:1696#L75)
+### <a name="Float64Data.CumulativeMax">func</a> (Float64Data) [CumulativeMax](/cumulative.go?s=7027:7042#L233)
 ``` go
 func (f Float64Data) CumulativeMax() ([]float64, error)
 ```
@@ -1633,7 +1654,7 @@ CumulativeMax calculates the cumulative maximum of the data
 
 
 
-### <a name="Float64Data.CumulativeMin">func</a> (Float64Data) [CumulativeMin](/cumulative.go?s=1790:1845#L80)
+### <a name="Float64Data.CumulativeMin">func</a> (Float64Data) [CumulativeMin](/cumulative.go?s=7176:7191#L238)
 ``` go
 func (f Float64Data) CumulativeMin() ([]float64, error)
 ```
@@ -1642,7 +1663,7 @@ CumulativeMin calculates the cumulative minimum of the data
 
 
 
-### <a name="Float64Data.CumulativeProduct">func</a> (Float64Data) [CumulativeProduct](/cumulative.go?s=1484:1543#L70)
+### <a name="Float64Data.CumulativeProduct">func</a> (Float64Data) [CumulativeProduct](/cumulative.go?s=6870:6889#L228)
 ``` go
 func (f Float64Data) CumulativeProduct() ([]float64, error)
 ```
