@@ -458,7 +458,7 @@ CumulativeSum calculates the cumulative sum of the input slice
 
 
 
-## <a name="Diff">func</a> [Diff](/diff.go?s=238:285#L7)
+## <a name="Diff">func</a> [Diff](/diff.go?s=253:302#L9)
 ``` go
 func Diff(input Float64Data) ([]float64, error)
 ```
@@ -956,7 +956,7 @@ Pearson calculates the Pearson product-moment correlation coefficient between tw
 
 
 
-## <a name="PercentChange">func</a> [PercentChange](/diff.go?s=891:947#L29)
+## <a name="PercentChange">func</a> [PercentChange](/diff.go?s=1359:1415#L39)
 ``` go
 func PercentChange(input Float64Data) ([]float64, error)
 ```
@@ -967,6 +967,14 @@ The output has length len(input) - 1; a single-element input
 returns an empty slice. A zero denominator follows IEEE 754
 semantics, yielding +Inf, -Inf, or NaN (for 0/0), matching the
 behavior of pandas pct_change.
+
+When both operands are finite but their subtraction overflows
+(opposite-sign values near math.MaxFloat64, such as 1e308 to -1e308),
+the algebraically identical ratio form input[i]/input[i-1] - 1 is
+used instead, so the change stays finite instead of becoming Inf.
+The subtraction form is kept everywhere else because it preserves the
+representable precision of nearly equal values that the ratio form
+would lose to cancellation.
 
 
 
@@ -1660,7 +1668,7 @@ CumulativeSum returns the cumulative sum of the data
 
 
 
-### <a name="Float64Data.Diff">func</a> (Float64Data) [Diff](/diff.go?s=1220:1266#L45)
+### <a name="Float64Data.Diff">func</a> (Float64Data) [Diff](/diff.go?s=2031:2077#L64)
 ``` go
 func (f Float64Data) Diff() ([]float64, error)
 ```
@@ -1904,7 +1912,7 @@ Pearson calculates the Pearson product-moment correlation coefficient between tw
 
 
 
-### <a name="Float64Data.PercentChange">func</a> (Float64Data) [PercentChange](/diff.go?s=1374:1429#L48)
+### <a name="Float64Data.PercentChange">func</a> (Float64Data) [PercentChange](/diff.go?s=2185:2240#L67)
 ``` go
 func (f Float64Data) PercentChange() ([]float64, error)
 ```

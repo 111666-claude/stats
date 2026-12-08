@@ -106,6 +106,107 @@ func TestPercentChangeZeroDenominator(t *testing.T) {
 	}
 }
 
+func TestPercentChangeOverflow(t *testing.T) {
+	for _, c := range []struct {
+		in  []float64
+		out []float64
+	}{
+		// The reported case: the difference -2e308 overflows, but the
+		// true fractional change is exactly -2.
+		{[]float64{1e308, -1e308}, []float64{-2}},
+		{[]float64{-1e308, 1e308}, []float64{-2}},
+		{[]float64{math.MaxFloat64, -math.MaxFloat64}, []float64{-2}},
+		// Mixed magnitudes still take the overflow path without losing
+		// the finite result.
+		{[]float64{1e308, -1e308, 1e308, 5}, []float64{-2, -2, -1}},
+		// Differences that stay finite keep the subtraction formula.
+		{[]float64{1e308, 1e308 / 2}, []float64{-0.5}},
+	} {
+		got, err := stats.PercentChange(c.in)
+		if err != nil {
+			t.Errorf("Returned an error")
+		}
+		if !reflect.DeepEqual(c.out, got) {
+			t.Errorf("PercentChange(%g) => %g != %g", c.in, got, c.out)
+		}
+		for _, v := range got {
+			if math.IsInf(v, 0) || math.IsNaN(v) {
+				t.Errorf("PercentChange(%g) produced non-finite result %g", c.in, got)
+			}
+		}
+	}
+}
+
+func TestPercentChangeNearEqual(t *testing.T) {
+	// Adjacent floats: b is one ULP below a. The subtraction formula
+	// keeps the representable relative change; the ratio-only formula
+	// would round it away to a coarser value.
+	a := 1.5
+	b := math.Float64frombits(math.Float64bits(a) - 1)
+	want := (b - a) / a
+	if want == 0 {
+		t.Fatalf("test setup error: adjacent floats show zero change")
+	}
+	got, err := stats.PercentChange([]float64{a, b})
+	if err != nil {
+		t.Errorf("Returned an error")
+	}
+	if got[0] != want {
+		t.Errorf("PercentChange of adjacent floats => %.17g != %.17g", got[0], want)
+	}
+
+	// Near-equal values at the top of the float range must also retain
+	// precision instead of collapsing to zero.
+	hi := math.MaxFloat64
+	lo := math.Float64frombits(math.Float64bits(hi) - 1)
+	wantHi := (lo - hi) / hi
+	gotHi, err := stats.PercentChange([]float64{hi, lo})
+	if err != nil {
+		t.Errorf("Returned an error")
+	}
+	if gotHi[0] != wantHi || gotHi[0] == 0 {
+		t.Errorf("PercentChange of adjacent MaxFloat64 values => %.17g != %.17g", gotHi[0], wantHi)
+	}
+}
+
+func TestPercentChangeScaleInvariance(t *testing.T) {
+	// Multiplying every finite observation by the same nonzero scale
+	// must leave every fractional change unchanged.
+	base := []float64{3.2, 1.1, 4.8, -2.5, 9.0, 0.4}
+	want, err := stats.PercentChange(base)
+	if err != nil {
+		t.Fatalf("Returned an error")
+	}
+	for _, s := range []float64{-1, 0.5, 1e100, 1e-100, 1e150, 1e-150, 1e200, 1e-200} {
+		scaled := make([]float64, len(base))
+		for i, v := range base {
+			scaled[i] = v * s
+		}
+		got, err := stats.PercentChange(scaled)
+		if err != nil {
+			t.Errorf("Returned an error at scale %g", s)
+			continue
+		}
+		for i := range want {
+			if !tolerance(got[i], want[i], 1e-9) {
+				t.Errorf("PercentChange at scale %g, index %d => %.17g != %.17g", s, i, got[i], want[i])
+			}
+		}
+	}
+
+	// The overflowing pair itself is invariant under every scale that
+	// keeps the observations representable.
+	for _, s := range []float64{-1, 0.5, 0.25, 1e-100, 1e-200} {
+		got, err := stats.PercentChange([]float64{1e308 * s, -1e308 * s})
+		if err != nil {
+			t.Errorf("Returned an error at scale %g", s)
+		}
+		if got[0] != -2 {
+			t.Errorf("PercentChange of scaled extreme pair => %g != -2", got[0])
+		}
+	}
+}
+
 func TestPercentChangeMethod(t *testing.T) {
 	got, err := stats.Float64Data{100, 110, 99}.PercentChange()
 	if err != nil {
