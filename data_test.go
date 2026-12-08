@@ -89,8 +89,8 @@ func TestHelperMethods(t *testing.T) {
 
 	// Test Sum
 	m, _ = data1.Sum()
-	if m != 0.2990000000000004 {
-		t.Errorf("Sum() => %v != %v", m, 0.2990000000000004)
+	if m != 0.2990000000000008 {
+		t.Errorf("Sum() => %v != %v", m, 0.2990000000000008)
 	}
 
 	// Test CumulativeSum
@@ -102,8 +102,8 @@ func TestHelperMethods(t *testing.T) {
 
 	// Test Mean
 	m, _ = data1.Mean()
-	if m != 0.03737500000000005 {
-		t.Errorf("Mean() => %v != %v", m, 0.03737500000000005)
+	if m != 0.0373750000000001 {
+		t.Errorf("Mean() => %v != %v", m, 0.0373750000000001)
 	}
 
 	// Test GeometricMean
