@@ -52,6 +52,21 @@ func Percentile(input Float64Data, percent float64) (percentile float64, err err
 	// Start by sorting a copy of the slice
 	c := sortedCopy(input)
 
+	return percentileFromSorted(c, percent), nil
+}
+
+// percentileFromSorted evaluates the type-7 linear interpolation method on a
+// slice that has already been sorted with sort.Float64s. The arithmetic is
+// kept in one place and shared by Percentile and the multi-percentile entries
+// (Percentiles and PercentilesStream), so every batched result is identical
+// (bit for bit, including the overflow and endpoint rules) to a Percentile
+// call on the same data.
+//
+// The caller must pass a sorted slice of length at least one and a valid
+// percent in (0, 100]; Percentile and the batch entries perform those checks.
+func percentileFromSorted(c Float64Data, percent float64) float64 {
+	length := len(c)
+
 	// Use the standard linear interpolation method:
 	// rank = (percent / 100) * (n - 1)
 	// result = c[k] + f * (c[k+1] - c[k]), or c[k] for an exact rank or
@@ -65,16 +80,11 @@ func Percentile(input Float64Data, percent float64) (percentile float64, err err
 		if math.IsInf(delta, 1) {
 			// Weight the endpoints separately when their difference is
 			// infinite, from overflow or from an infinite endpoint.
-			percentile = (1-f)*c[k] + f*c[k+1]
-		} else {
-			percentile = c[k] + f*delta
+			return (1-f)*c[k] + f*c[k+1]
 		}
-	} else {
-		percentile = c[k]
+		return c[k] + f*delta
 	}
-
-	return percentile, nil
-
+	return c[k]
 }
 
 // PercentileNearestRank finds the relative standing in a slice of floats using the Nearest Rank method.

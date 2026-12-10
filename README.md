@@ -138,6 +138,12 @@ func Percentile(input Float64Data, percent float64) (percentile float64, err err
 func PercentileNearestRank(input Float64Data, percent float64) (percentile float64, err error) {}
 func PercentileOfScore(input Float64Data, score float64) (float64, error) {}
 func PercentileWeighted(data, weights Float64Data, percent float64) (percentile float64, err error) {}
+func MultiPercentile(input Float64Data, percents ...float64) ([]float64, error) {}
+func Percentiles(ctx context.Context, input Float64Data, percents []float64) ([]float64, error) {}
+func PercentileBatch(ctx context.Context, input Float64Data, percents []float64) ([]float64, error) {}
+func PercentilesStream(ctx context.Context, input Float64Data, percents []float64, emit func(PercentileResult) error) error {}
+func PercentilesEach(ctx context.Context, input Float64Data, percents []float64, each func(index int, percent, value float64)) error {}
+type PercentileResult struct { Index int; Percent float64; Value float64 }
 func PopulationKurtosis(input Float64Data) (float64, error) {}
 func PopulationSkewness(input Float64Data) (float64, error) {}
 func PopulationVariance(input Float64Data) (pvar float64, err error) {}
